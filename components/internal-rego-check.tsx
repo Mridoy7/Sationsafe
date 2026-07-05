@@ -4,18 +4,9 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { AlertTriangle, ExternalLink, PlusCircle, RefreshCw, ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/badge";
+import { getIncidentRego, useLocalIncidents } from "@/lib/local-incidents";
 import { driveOffs, incidents, vehicles } from "@/lib/mock-data";
 import { findRegoCheckLink, regoCheckLinks, type RegoCheckState } from "@/lib/rego-check-links";
-
-type LocalIncident = {
-  id: string;
-  incident_type?: string;
-  rego?: string;
-  add_to_watchlist?: boolean;
-  police_required?: boolean;
-  saved_at?: string;
-  fields?: Record<string, unknown>;
-};
 
 type InternalRegoCheckProps = {
   initialRego?: string;
@@ -23,19 +14,6 @@ type InternalRegoCheckProps = {
 };
 
 const inputClass = "focus-ring w-full rounded-md border border-slate-300 px-3 py-2 text-sm";
-
-function readLocalIncidents() {
-  if (typeof window === "undefined") {
-    return [];
-  }
-
-  try {
-    const raw = localStorage.getItem("stationsafe_incidents");
-    return raw ? (JSON.parse(raw) as LocalIncident[]) : [];
-  } catch {
-    return [];
-  }
-}
 
 function isRegoCheckState(value?: string): value is RegoCheckState {
   return regoCheckLinks.some((item) => item.state === value);
@@ -46,7 +24,7 @@ export function InternalRegoCheck({ initialRego = "", initialState = "NT" }: Int
   const [selectedState, setSelectedState] = useState<RegoCheckState>(
     isRegoCheckState(initialState) ? initialState : "NT"
   );
-  const [localIncidents, setLocalIncidents] = useState<LocalIncident[]>(() => readLocalIncidents());
+  const localIncidents = useLocalIncidents();
 
   const normalizedRego = rego.trim().toUpperCase();
   const selectedRegoLink = findRegoCheckLink(selectedState);
@@ -61,18 +39,9 @@ export function InternalRegoCheck({ initialRego = "", initialState = "NT" }: Int
     const relatedMockIncidents = relatedDriveOffs
       .map((driveOff) => incidents.find((incident) => incident.id === driveOff.incident_id))
       .filter(Boolean);
-    const relatedLocalIncidents = localIncidents.filter((incident) => {
-      const fieldRego =
-        typeof incident.fields?.rego === "string"
-          ? incident.fields.rego
-          : typeof incident.fields?.iou_vehicle_rego === "string"
-            ? incident.fields.iou_vehicle_rego
-            : "";
-
-      return [incident.rego, fieldRego]
-        .filter(Boolean)
-        .some((value) => String(value).toUpperCase() === normalizedRego);
-    });
+    const relatedLocalIncidents = localIncidents.filter(
+      (incident) => getIncidentRego(incident) === normalizedRego
+    );
     const hasWatchlist =
       Boolean(vehicle?.watchlist_status) ||
       relatedLocalIncidents.some((incident) => incident.add_to_watchlist);
@@ -89,7 +58,7 @@ export function InternalRegoCheck({ initialRego = "", initialState = "NT" }: Int
   }, [localIncidents, normalizedRego]);
 
   function refreshLocalHistory() {
-    setLocalIncidents(readLocalIncidents());
+    window.dispatchEvent(new Event("stationsafe-incidents-updated"));
   }
 
   return (

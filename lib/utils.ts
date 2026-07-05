@@ -12,9 +12,13 @@ export function currency(value: number) {
 }
 
 export function formatDate(value: string) {
-  return new Intl.DateTimeFormat("en-AU", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric"
-  }).format(new Date(`${value}T00:00:00`));
+  const [year, month, day] = value.split("-");
+  const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sept", "Oct", "Nov", "Dec"];
+  const monthIndex = Number(month) - 1;
+
+  if (!year || !day || monthIndex < 0 || monthIndex >= monthNames.length) {
+    return value;
+  }
+
+  return `${day.padStart(2, "0")} ${monthNames[monthIndex]} ${year}`;
 }

@@ -12,7 +12,8 @@ import {
   PlusCircle,
   Search,
   Settings,
-  ShieldAlert
+  ShieldAlert,
+  UserCircle2
 } from "lucide-react";
 import { signOutLocal, useCurrentSession } from "@/lib/local-auth";
 import { cn } from "@/lib/utils";
@@ -77,12 +78,25 @@ export function AppShell({ children, title, subtitle, action }: AppShellProps) {
 
           <div className="mt-auto grid gap-3">
             <div className="rounded-md border border-white/10 bg-white/5 p-4 text-sm text-slate-300">
-              <p className="font-medium text-white">
-                {session ? session.name : "Not logged in"}
-              </p>
-              <p className="mt-1 capitalize">
-                {session ? `${session.role} access - ${session.site}` : "Use Login to start."}
-              </p>
+              <div className="flex items-start gap-3">
+                <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-white/10 text-white">
+                  <UserCircle2 className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">
+                    Login profile
+                  </p>
+                  <p className="mt-2 truncate font-semibold text-white">
+                    {session ? session.name : "Not logged in"}
+                  </p>
+                  <p className="mt-1 truncate text-xs text-slate-300">
+                    {session ? session.email : "No account selected"}
+                  </p>
+                  <p className="mt-2 capitalize">
+                    {session ? `${session.role} access - ${session.site}` : "Use Login to start."}
+                  </p>
+                </div>
+              </div>
             </div>
             <button
               type="button"

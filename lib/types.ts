@@ -23,6 +23,7 @@ export type ImageCategory =
   | "Item"
   | "CCTV"
   | "Police confirmation"
+  | "Video"
   | "Other";
 
 export type Store = {

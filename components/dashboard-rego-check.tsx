@@ -5,37 +5,15 @@ import { useMemo, useState } from "react";
 import { AlertTriangle, Car, ExternalLink, PlusCircle, ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/badge";
 import { driveOffs, incidents, vehicles } from "@/lib/mock-data";
+import { getIncidentRego, useLocalIncidents } from "@/lib/local-incidents";
 import { findRegoCheckLink, regoCheckLinks, type RegoCheckState } from "@/lib/rego-check-links";
 
-type LocalIncident = {
-  id: string;
-  incident_type?: string;
-  rego?: string;
-  add_to_watchlist?: boolean;
-  police_required?: boolean;
-  saved_at?: string;
-  fields?: Record<string, unknown>;
-};
-
 const inputClass = "focus-ring w-full rounded-md border border-slate-300 px-3 py-2 text-sm";
-
-function readLocalIncidents() {
-  if (typeof window === "undefined") {
-    return [];
-  }
-
-  try {
-    const raw = localStorage.getItem("stationsafe_incidents");
-    return raw ? (JSON.parse(raw) as LocalIncident[]) : [];
-  } catch {
-    return [];
-  }
-}
 
 export function DashboardRegoCheck() {
   const [rego, setRego] = useState("");
   const [selectedState, setSelectedState] = useState<RegoCheckState>("NT");
-  const [localIncidents, setLocalIncidents] = useState<LocalIncident[]>(() => readLocalIncidents());
+  const localIncidents = useLocalIncidents();
 
   const normalizedRego = rego.trim().toUpperCase();
   const selectedRegoLink = findRegoCheckLink(selectedState);
@@ -52,18 +30,7 @@ export function DashboardRegoCheck() {
     const relatedMockIncidents = relatedDriveOffs
       .map((driveOff) => incidents.find((incident) => incident.id === driveOff.incident_id))
       .filter(Boolean);
-    const relatedLocalIncidents = localIncidents.filter((incident) => {
-      const fieldRego =
-        typeof incident.fields?.rego === "string"
-          ? incident.fields.rego
-          : typeof incident.fields?.iou_vehicle_rego === "string"
-            ? incident.fields.iou_vehicle_rego
-            : "";
-
-      return [incident.rego, fieldRego]
-        .filter(Boolean)
-        .some((value) => String(value).toUpperCase() === normalizedRego);
-    });
+    const relatedLocalIncidents = localIncidents.filter((incident) => getIncidentRego(incident) === normalizedRego);
     const hasWatchlist =
       Boolean(vehicle?.watchlist_status) ||
       relatedLocalIncidents.some((incident) => incident.add_to_watchlist);
@@ -79,10 +46,6 @@ export function DashboardRegoCheck() {
       relatedLocalIncidents
     };
   }, [localIncidents, normalizedRego]);
-
-  function refreshLocalHistory() {
-    setLocalIncidents(readLocalIncidents());
-  }
 
   return (
     <section className="rounded-md border border-blue-200 bg-white p-5 shadow-soft">
@@ -130,7 +93,6 @@ export function DashboardRegoCheck() {
             href={selectedRegoLink.url}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={refreshLocalHistory}
             className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-md bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800"
           >
             <ShieldCheck className="h-4 w-4" aria-hidden="true" />
@@ -141,7 +103,7 @@ export function DashboardRegoCheck() {
         <div className="flex items-end">
           <button
             type="button"
-            onClick={refreshLocalHistory}
+            onClick={() => window.dispatchEvent(new Event("stationsafe-incidents-updated"))}
             className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
             <ShieldCheck className="h-4 w-4" aria-hidden="true" />

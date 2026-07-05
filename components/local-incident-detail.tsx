@@ -1,63 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Edit3, FileImage, ListChecks } from "lucide-react";
 import { Badge } from "@/components/badge";
-import type { IncidentType } from "@/lib/types";
-
-type LocalEvidence = {
-  file_name: string;
-  file_type: string;
-  file_size: number;
-  image_category: string;
-  caption: string;
-};
-
-type LocalIncident = {
-  id: string;
-  mode: "draft" | "created";
-  incident_type: IncidentType;
-  rego: string;
-  add_to_watchlist: boolean;
-  police_required: boolean;
-  saved_at: string;
-  fields: Record<string, unknown>;
-  evidence: LocalEvidence[];
-};
+import { getString, useLocalIncidents } from "@/lib/local-incidents";
 
 type LocalIncidentDetailProps = {
   incidentId: string;
 };
-
-const storageKey = "stationsafe_incidents";
-
-function readLocalIncidents() {
-  if (typeof window === "undefined") {
-    return [];
-  }
-
-  try {
-    const raw = localStorage.getItem(storageKey);
-    return raw ? (JSON.parse(raw) as LocalIncident[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function readLocalIncident(incidentId: string) {
-  return readLocalIncidents().find((item) => item.id === incidentId) ?? null;
-}
 
 function formatSavedDate(value: string) {
   return new Intl.DateTimeFormat("en-AU", {
     dateStyle: "medium",
     timeStyle: "short"
   }).format(new Date(value));
-}
-
-function getString(value: unknown) {
-  return typeof value === "string" ? value : "";
 }
 
 const fieldLabels: Record<string, string> = {
@@ -81,7 +38,8 @@ const fieldLabels: Record<string, string> = {
 };
 
 export function LocalIncidentDetail({ incidentId }: LocalIncidentDetailProps) {
-  const [incident] = useState<LocalIncident | null>(() => readLocalIncident(incidentId));
+  const incidents = useLocalIncidents();
+  const incident = useMemo(() => incidents.find((item) => item.id === incidentId) ?? null, [incidentId, incidents]);
 
   const visibleFields = useMemo(() => {
     if (!incident) {
@@ -163,7 +121,7 @@ export function LocalIncidentDetail({ incidentId }: LocalIncidentDetailProps) {
             ))}
           </div>
         ) : (
-          <p className="mt-4 text-sm text-slate-600">No evidence images saved.</p>
+          <p className="mt-4 text-sm text-slate-600">No evidence media saved.</p>
         )}
         <Link
           href="/incidents"

@@ -24,6 +24,8 @@ type EvidenceDraft = {
   previewUrl: string;
   category: ImageCategory;
   caption: string;
+  mediaKind: "image" | "video";
+  durationSeconds?: number;
 };
 
 type SaveMode = "draft" | "created";
@@ -53,6 +55,7 @@ const imageCategories: ImageCategory[] = [
   "Item",
   "CCTV",
   "Police confirmation",
+  "Video",
   "Other"
 ];
 
@@ -78,20 +81,59 @@ export function IncidentForm({ initialRego = "" }: IncidentFormProps) {
   );
   const isShoplifting = incidentType === "Shoplifting";
 
-  function handleFiles(files: FileList | null) {
+  function getVideoDuration(file: File) {
+    return new Promise<number>((resolve, reject) => {
+      const video = document.createElement("video");
+      const objectUrl = URL.createObjectURL(file);
+
+      video.preload = "metadata";
+      video.onloadedmetadata = () => {
+        URL.revokeObjectURL(objectUrl);
+        resolve(video.duration);
+      };
+      video.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error("Unable to read video duration."));
+      };
+      video.src = objectUrl;
+    });
+  }
+
+  async function handleFiles(files: FileList | null) {
     if (!files) {
       return;
     }
 
-    const nextFiles = Array.from(files)
-      .filter((file) => file.type.startsWith("image/"))
-      .map((file) => ({
+    const nextFiles: EvidenceDraft[] = [];
+
+    for (const file of Array.from(files)) {
+      const isImage = file.type.startsWith("image/");
+      const isVideo = file.type.startsWith("video/");
+
+      if (!isImage && !isVideo) {
+        continue;
+      }
+
+      let durationSeconds: number | undefined;
+
+      if (isVideo) {
+        durationSeconds = await getVideoDuration(file);
+        if (durationSeconds > 60) {
+          window.alert(`${file.name} is longer than 1 minute. Please upload a shorter video.`);
+          continue;
+        }
+      }
+
+      nextFiles.push({
         id: `${file.name}-${file.lastModified}-${crypto.randomUUID()}`,
         file,
         previewUrl: URL.createObjectURL(file),
-        category: "Other" as ImageCategory,
-        caption: ""
-      }));
+        category: (isVideo ? "Video" : "Other") as ImageCategory,
+        caption: "",
+        mediaKind: isVideo ? "video" : "image",
+        durationSeconds
+      });
+    }
 
     setEvidence((current) => [...current, ...nextFiles]);
   }
@@ -112,7 +154,7 @@ export function IncidentForm({ initialRego = "" }: IncidentFormProps) {
 
   function persistIncident(form: HTMLFormElement, mode: SaveMode) {
     const formData = new FormData(form);
-    const incidentId = `local-${Date.now()}`;
+    const incidentId = savedNotice?.id ?? `local-${Date.now()}`;
     const title = String(
       formData.get("title") ||
         (incidentType === "Drive-off" && rego ? `${rego} drive-off` : `${incidentType} incident`)
@@ -132,12 +174,18 @@ export function IncidentForm({ initialRego = "" }: IncidentFormProps) {
         file_type: item.file.type,
         file_size: item.file.size,
         image_category: item.category,
-        caption: item.caption
+        caption: item.caption,
+        media_kind: item.mediaKind,
+        duration_seconds: item.durationSeconds
       }))
     };
 
-    const existing = JSON.parse(localStorage.getItem("stationsafe_incidents") ?? "[]") as unknown[];
-    localStorage.setItem("stationsafe_incidents", JSON.stringify([payload, ...existing]));
+    const existing = JSON.parse(localStorage.getItem("stationsafe_incidents") ?? "[]") as Array<{ id?: string }>;
+    const nextIncidents = existing.some((item) => item.id === incidentId)
+      ? existing.map((item) => (item.id === incidentId ? payload : item))
+      : [payload, ...existing];
+    localStorage.setItem("stationsafe_incidents", JSON.stringify(nextIncidents));
+    window.dispatchEvent(new Event("stationsafe-incidents-updated"));
     setSavedNotice({
       id: incidentId,
       mode,
@@ -513,19 +561,19 @@ export function IncidentForm({ initialRego = "" }: IncidentFormProps) {
       <section className="rounded-md border border-slate-200 bg-white p-5 shadow-soft">
         <div className="flex items-center gap-2">
           <FileImage className="h-5 w-5 text-blue-600" aria-hidden="true" />
-          <h2 className="text-base font-semibold text-slate-950">Evidence images</h2>
+          <h2 className="text-base font-semibold text-slate-950">Evidence photos and videos</h2>
         </div>
         <label className="focus-ring mt-5 flex cursor-pointer flex-col items-center justify-center rounded-md border border-dashed border-slate-300 bg-slate-50 px-5 py-8 text-center hover:bg-slate-100">
           <UploadCloud className="h-8 w-8 text-slate-500" aria-hidden="true" />
-          <span className="mt-2 text-sm font-semibold text-slate-950">Upload multiple images</span>
+          <span className="mt-2 text-sm font-semibold text-slate-950">Upload photos or videos</span>
           <span className="mt-1 text-xs text-slate-500">
-            Preview, categorize, caption, and remove files before saving.
+            Videos must be 1 minute or less. Preview, categorize, caption, and remove files before saving.
           </span>
           <input
             type="file"
-            accept="image/*"
+            accept="image/*,video/*"
             multiple
-            onChange={(event) => handleFiles(event.target.files)}
+            onChange={(event) => void handleFiles(event.target.files)}
             className="sr-only"
           />
         </label>
@@ -535,13 +583,19 @@ export function IncidentForm({ initialRego = "" }: IncidentFormProps) {
             {evidence.map((item) => (
               <article key={item.id} className="rounded-md border border-slate-200 p-3">
                 <div className="relative aspect-video overflow-hidden rounded-md bg-slate-100">
-                  {/* Blob previews are local browser URLs, so Next image optimization is not useful here. */}
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={item.previewUrl}
-                    alt={item.file.name}
-                    className="h-full w-full object-cover"
-                  />
+                  {item.mediaKind === "video" ? (
+                    <video src={item.previewUrl} controls className="h-full w-full object-cover" />
+                  ) : (
+                    <>
+                      {/* Blob previews are local browser URLs, so Next image optimization is not useful here. */}
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={item.previewUrl}
+                        alt={item.file.name}
+                        className="h-full w-full object-cover"
+                      />
+                    </>
+                  )}
                 </div>
                 <div className="mt-3 grid gap-3">
                   <div className="flex items-center justify-between gap-3">

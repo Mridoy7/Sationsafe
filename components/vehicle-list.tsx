@@ -5,16 +5,9 @@ import { useMemo, useState } from "react";
 import { FilePlus2, RefreshCw, Search } from "lucide-react";
 import { Badge } from "@/components/badge";
 import { driveOffs, vehicles } from "@/lib/mock-data";
+import { getIncidentAmount, getIncidentRego, getString, useLocalIncidents } from "@/lib/local-incidents";
 import { regoCheckLinks, type RegoCheckState } from "@/lib/rego-check-links";
 import { currency, formatDate } from "@/lib/utils";
-
-type LocalIncident = {
-  id: string;
-  rego?: string;
-  add_to_watchlist?: boolean;
-  saved_at?: string;
-  fields?: Record<string, unknown>;
-};
 
 type VehicleRow = {
   id: string;
@@ -29,33 +22,9 @@ type VehicleRow = {
 
 const inputClass = "focus-ring w-full rounded-md border border-slate-300 px-3 py-2 text-sm";
 
-function readLocalIncidents() {
-  if (typeof window === "undefined") {
-    return [];
-  }
-
-  try {
-    const raw = localStorage.getItem("stationsafe_incidents");
-    return raw ? (JSON.parse(raw) as LocalIncident[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function getIncidentRego(incident: LocalIncident) {
-  const fieldRego =
-    typeof incident.fields?.rego === "string"
-      ? incident.fields.rego
-      : typeof incident.fields?.iou_vehicle_rego === "string"
-        ? incident.fields.iou_vehicle_rego
-        : "";
-
-  return String(incident.rego || fieldRego).trim().toUpperCase();
-}
-
 export function VehicleList() {
   const [selectedState, setSelectedState] = useState<RegoCheckState>("NT");
-  const [localIncidents, setLocalIncidents] = useState<LocalIncident[]>(() => readLocalIncidents());
+  const localIncidents = useLocalIncidents();
 
   const rows = useMemo(() => {
     const baseRows = vehicles.map((vehicle) => {
@@ -84,15 +53,21 @@ export function VehicleList() {
 
         knownRegos.add(rego);
 
+        const makeModel = [getString(incident.fields.vehicle_make), getString(incident.fields.vehicle_model)]
+          .filter(Boolean)
+          .join(" ");
+
         return {
           id: incident.id,
           rego,
-          vehicle: "Not recorded",
-          color: "Not recorded",
-          year: "Not recorded",
+          vehicle: makeModel || "Not recorded",
+          color: getString(incident.fields.vehicle_colour) || "Not recorded",
+          year: getString(incident.fields.vehicle_build_year) || "Not recorded",
           status: incident.add_to_watchlist ? "Watchlist" : "Local",
-          lastIssue: incident.saved_at ? formatDate(incident.saved_at.slice(0, 10)) : "Local incident",
-          amount: "$0.00"
+          lastIssue: getString(incident.fields.incident_date)
+            ? formatDate(getString(incident.fields.incident_date))
+            : formatDate(incident.saved_at.slice(0, 10)),
+          amount: currency(getIncidentAmount(incident))
         };
       })
       .filter((row): row is VehicleRow => Boolean(row));
@@ -180,7 +155,7 @@ export function VehicleList() {
       <div className="border-t border-slate-200 px-4 py-3">
         <button
           type="button"
-          onClick={() => setLocalIncidents(readLocalIncidents())}
+          onClick={() => window.dispatchEvent(new Event("stationsafe-incidents-updated"))}
           className="focus-ring inline-flex items-center gap-2 rounded-md border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
         >
           <RefreshCw className="h-4 w-4" aria-hidden="true" />

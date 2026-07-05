@@ -1,11 +1,29 @@
+"use client";
+
 import Link from "next/link";
 import { Car, PlusCircle } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { Badge } from "@/components/badge";
 import { driveOffs, vehicles } from "@/lib/mock-data";
+import { getIncidentAmount, getIncidentRego, getString, useLocalIncidents } from "@/lib/local-incidents";
 import { currency, formatDate } from "@/lib/utils";
 
 export default function WatchlistPage() {
+  const localIncidents = useLocalIncidents();
+  const localRows = localIncidents
+    .filter((incident) => incident.add_to_watchlist || getIncidentRego(incident))
+    .map((incident) => ({
+      id: incident.id,
+      rego: getIncidentRego(incident) || "Not recorded",
+      vehicle: [getString(incident.fields.vehicle_make), getString(incident.fields.vehicle_model)]
+        .filter(Boolean)
+        .join(" ") || "Not recorded",
+      colour: getString(incident.fields.vehicle_colour) || "Not recorded",
+      lastIncident: getString(incident.fields.incident_date) || incident.saved_at.slice(0, 10),
+      amount: getIncidentAmount(incident),
+      watchlist: incident.add_to_watchlist
+    }));
+
   return (
     <AppShell
       title="Vehicle watchlist"
@@ -44,6 +62,36 @@ export default function WatchlistPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
+              {localRows.map((row) => (
+                <tr key={row.id}>
+                  <td className="px-4 py-3 font-semibold text-slate-950">{row.rego}</td>
+                  <td className="px-4 py-3 text-slate-600">{row.vehicle}</td>
+                  <td className="px-4 py-3 text-slate-600">{row.colour}</td>
+                  <td className="px-4 py-3 text-slate-600">{formatDate(row.lastIncident)}</td>
+                  <td className="px-4 py-3 text-slate-950">{currency(row.amount)}</td>
+                  <td className="px-4 py-3">
+                    <Badge tone={row.watchlist ? "danger" : "warning"}>
+                      {row.watchlist ? "Watchlist" : "Local history"}
+                    </Badge>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex flex-wrap gap-2">
+                      <Link
+                        href={`/incidents/${row.id}`}
+                        className="focus-ring rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        View history
+                      </Link>
+                      <Link
+                        href={`/incidents/${row.id}/edit`}
+                        className="focus-ring rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        Edit
+                      </Link>
+                    </div>
+                  </td>
+                </tr>
+              ))}
               {vehicles.map((vehicle) => {
                 const driveOff = driveOffs.find((item) => item.vehicle_id === vehicle.id);
 

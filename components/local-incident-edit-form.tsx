@@ -4,51 +4,13 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { CheckCircle2, Save } from "lucide-react";
 import { FormField } from "@/components/form-field";
-import type { IncidentType } from "@/lib/types";
-
-type LocalEvidence = {
-  file_name: string;
-  file_type: string;
-  file_size: number;
-  image_category: string;
-  caption: string;
-};
-
-type LocalIncident = {
-  id: string;
-  mode: "draft" | "created";
-  incident_type: IncidentType;
-  rego: string;
-  add_to_watchlist: boolean;
-  police_required: boolean;
-  saved_at: string;
-  fields: Record<string, unknown>;
-  evidence: LocalEvidence[];
-};
+import { type LocalIncident, upsertLocalIncident, useLocalIncidents } from "@/lib/local-incidents";
 
 type LocalIncidentEditFormProps = {
   incidentId: string;
 };
 
-const storageKey = "stationsafe_incidents";
 const inputClass = "focus-ring w-full rounded-md border border-slate-300 px-3 py-2 text-sm";
-
-function readLocalIncidents() {
-  if (typeof window === "undefined") {
-    return [];
-  }
-
-  try {
-    const raw = localStorage.getItem(storageKey);
-    return raw ? (JSON.parse(raw) as LocalIncident[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function readLocalIncident(incidentId: string) {
-  return readLocalIncidents().find((item) => item.id === incidentId) ?? null;
-}
 
 function normalizeFields(fields: Record<string, unknown>) {
   return Object.fromEntries(
@@ -86,27 +48,38 @@ const otherFields = [
 ] as const;
 
 export function LocalIncidentEditForm({ incidentId }: LocalIncidentEditFormProps) {
-  const [incident, setIncident] = useState<LocalIncident | null>(() => readLocalIncident(incidentId));
-  const [fields, setFields] = useState<Record<string, string>>(() => {
-    const found = readLocalIncident(incidentId);
-    return found ? normalizeFields(found.fields) : {};
-  });
-  const [mode, setMode] = useState<"draft" | "created">(() => readLocalIncident(incidentId)?.mode ?? "created");
-  const [policeRequired, setPoliceRequired] = useState(() =>
-    Boolean(readLocalIncident(incidentId)?.police_required)
-  );
-  const [addToWatchlist, setAddToWatchlist] = useState(() =>
-    Boolean(readLocalIncident(incidentId)?.add_to_watchlist)
-  );
+  const incidents = useLocalIncidents();
+  const incident = useMemo(() => incidents.find((item) => item.id === incidentId) ?? null, [incidentId, incidents]);
+
+  if (!incident) {
+    return (
+      <section className="rounded-md border border-dashed border-slate-300 bg-white p-8 text-center">
+        <h2 className="text-lg font-semibold text-slate-950">Incident not found</h2>
+        <p className="mt-2 text-sm text-slate-600">This local incident is not saved in this browser.</p>
+        <Link
+          href="/incidents"
+          className="focus-ring mt-5 inline-flex rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+        >
+          Back to incidents
+        </Link>
+      </section>
+    );
+  }
+
+  return <LoadedLocalIncidentEditForm key={incident.id} incident={incident} />;
+}
+
+function LoadedLocalIncidentEditForm({ incident }: { incident: LocalIncident }) {
+  const [fields, setFields] = useState<Record<string, string>>(() => normalizeFields(incident.fields));
+  const [mode, setMode] = useState<"draft" | "created">(() => incident.mode);
+  const [policeRequired, setPoliceRequired] = useState(() => Boolean(incident.police_required));
+  const [addToWatchlist, setAddToWatchlist] = useState(() => Boolean(incident.add_to_watchlist));
   const [saved, setSaved] = useState(false);
 
-  const editableFields = useMemo(() => {
-    if (!incident) {
-      return [];
-    }
-
-    return incident.incident_type === "Drive-off" ? driveOffFields : otherFields;
-  }, [incident]);
+  const editableFields = useMemo(
+    () => (incident.incident_type === "Drive-off" ? driveOffFields : otherFields),
+    [incident.incident_type]
+  );
 
   function updateField(key: string, value: string) {
     setFields((current) => ({ ...current, [key]: value }));
@@ -114,10 +87,6 @@ export function LocalIncidentEditForm({ incidentId }: LocalIncidentEditFormProps
 
   function saveIncident(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
-    if (!incident) {
-      return;
-    }
 
     const rego = fields.rego || incident.rego;
     const updatedIncident: LocalIncident = {
@@ -135,27 +104,8 @@ export function LocalIncidentEditForm({ incidentId }: LocalIncidentEditFormProps
       }
     };
 
-    const nextIncidents = readLocalIncidents().map((item) =>
-      item.id === incident.id ? updatedIncident : item
-    );
-    localStorage.setItem(storageKey, JSON.stringify(nextIncidents));
-    setIncident(updatedIncident);
+    upsertLocalIncident(updatedIncident);
     setSaved(true);
-  }
-
-  if (!incident) {
-    return (
-      <section className="rounded-md border border-dashed border-slate-300 bg-white p-8 text-center">
-        <h2 className="text-lg font-semibold text-slate-950">Incident not found</h2>
-        <p className="mt-2 text-sm text-slate-600">This local incident is not saved in this browser.</p>
-        <Link
-          href="/incidents"
-          className="focus-ring mt-5 inline-flex rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
-        >
-          Back to incidents
-        </Link>
-      </section>
-    );
   }
 
   return (
