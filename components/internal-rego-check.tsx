@@ -5,7 +5,6 @@ import { useMemo, useState } from "react";
 import { AlertTriangle, ExternalLink, PlusCircle, RefreshCw, ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/badge";
 import { getIncidentRego, useLocalIncidents } from "@/lib/local-incidents";
-import { driveOffs, incidents, vehicles } from "@/lib/mock-data";
 import { findRegoCheckLink, regoCheckLinks, type RegoCheckState } from "@/lib/rego-check-links";
 
 type InternalRegoCheckProps = {
@@ -34,24 +33,14 @@ export function InternalRegoCheck({ initialRego = "", initialState = "NT" }: Int
       return null;
     }
 
-    const vehicle = vehicles.find((item) => item.rego.toUpperCase() === normalizedRego);
-    const relatedDriveOffs = vehicle ? driveOffs.filter((item) => item.vehicle_id === vehicle.id) : [];
-    const relatedMockIncidents = relatedDriveOffs
-      .map((driveOff) => incidents.find((incident) => incident.id === driveOff.incident_id))
-      .filter(Boolean);
     const relatedLocalIncidents = localIncidents.filter(
       (incident) => getIncidentRego(incident) === normalizedRego
     );
-    const hasWatchlist =
-      Boolean(vehicle?.watchlist_status) ||
-      relatedLocalIncidents.some((incident) => incident.add_to_watchlist);
-    const hasPoliceReport =
-      relatedMockIncidents.some((incident) => incident?.police_required) ||
-      relatedLocalIncidents.some((incident) => incident.police_required);
+    const hasWatchlist = relatedLocalIncidents.some((incident) => incident.add_to_watchlist);
+    const hasPoliceReport = relatedLocalIncidents.some((incident) => incident.police_required);
 
     return {
-      vehicle,
-      relatedCount: relatedMockIncidents.length + relatedLocalIncidents.length,
+      relatedCount: relatedLocalIncidents.length,
       hasWatchlist,
       hasPoliceReport
     };

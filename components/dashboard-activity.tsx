@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { Badge } from "@/components/badge";
 import { MetricCard } from "@/components/metric-card";
-import { incidents, stores } from "@/lib/mock-data";
 import {
   getIncidentAmount,
   getIncidentRego,
@@ -45,23 +44,6 @@ function todayIso() {
 export function DashboardActivity() {
   const localIncidents = useLocalIncidents();
 
-  const mockRows: DashboardRow[] = incidents.map((incident) => {
-    const store = stores.find((item) => item.id === incident.store_id);
-
-    return {
-      id: incident.id,
-      title: incident.title,
-      incidentType: incident.incident_type,
-      store: store?.store_name ?? "Unknown store",
-      date: incident.incident_date,
-      time: incident.incident_time,
-      amount: incident.amount_lost,
-      status: incident.status,
-      policeRequired: incident.police_required,
-      href: `/incidents/${incident.id}`
-    };
-  });
-
   const localRows: DashboardRow[] = localIncidents.map((incident) => ({
     id: incident.id,
     title: getIncidentTitle(incident),
@@ -75,14 +57,14 @@ export function DashboardActivity() {
     href: `/incidents/${incident.id}`
   }));
 
-  const rows = [...localRows, ...mockRows].sort((first, second) =>
+  const rows = localRows.sort((first, second) =>
     `${second.date} ${second.time}`.localeCompare(`${first.date} ${first.time}`)
   );
   const today = todayIso();
   const todayRows = rows.filter((row) => row.date === today);
 
   const metrics: DashboardMetric[] = [
-    { label: "Today incidents", value: String(todayRows.length), helper: "Local and saved records", tone: "neutral" },
+    { label: "Today incidents", value: String(todayRows.length), helper: "Saved records", tone: "neutral" },
     { label: "Today loss", value: currency(todayRows.reduce((sum, row) => sum + row.amount, 0)), helper: "Fuel, stock, IOU", tone: "danger" },
     { label: "Shoplifting loss", value: currency(todayRows.filter((row) => row.incidentType === "Shoplifting").reduce((sum, row) => sum + row.amount, 0)), helper: "Today shoplifting", tone: "warning" },
     { label: "Drive-off loss", value: currency(todayRows.filter((row) => row.incidentType === "Drive-off").reduce((sum, row) => sum + row.amount, 0)), helper: "Today drive-off", tone: "danger" },
@@ -117,29 +99,37 @@ export function DashboardActivity() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {rows.slice(0, 8).map((incident) => (
-                <tr key={incident.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3">
-                    <Link href={incident.href} className="font-medium text-slate-950 hover:text-blue-700">
-                      {incident.title}
-                    </Link>
-                    <p className="text-xs text-slate-500">{incident.incidentType}</p>
-                  </td>
-                  <td className="px-4 py-3 text-slate-600">{incident.store}</td>
-                  <td className="px-4 py-3 text-slate-600">
-                    {formatDate(incident.date)} {incident.time}
-                  </td>
-                  <td className="px-4 py-3 font-medium text-slate-950">{currency(incident.amount)}</td>
-                  <td className="px-4 py-3">
-                    <Badge tone={statusTone[incident.status]}>{incident.status}</Badge>
-                  </td>
-                  <td className="px-4 py-3">
-                    <Badge tone={incident.policeRequired ? "info" : "neutral"}>
-                      {incident.policeRequired ? "Required" : "Not required"}
-                    </Badge>
+              {rows.length ? (
+                rows.slice(0, 8).map((incident) => (
+                  <tr key={incident.id} className="hover:bg-slate-50">
+                    <td className="px-4 py-3">
+                      <Link href={incident.href} className="font-medium text-slate-950 hover:text-blue-700">
+                        {incident.title}
+                      </Link>
+                      <p className="text-xs text-slate-500">{incident.incidentType}</p>
+                    </td>
+                    <td className="px-4 py-3 text-slate-600">{incident.store}</td>
+                    <td className="px-4 py-3 text-slate-600">
+                      {formatDate(incident.date)} {incident.time}
+                    </td>
+                    <td className="px-4 py-3 font-medium text-slate-950">{currency(incident.amount)}</td>
+                    <td className="px-4 py-3">
+                      <Badge tone={statusTone[incident.status]}>{incident.status}</Badge>
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge tone={incident.policeRequired ? "info" : "neutral"}>
+                        {incident.policeRequired ? "Required" : "Not required"}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-600">
+                    No incidents added yet.
                   </td>
                 </tr>
-              ))}
+              )}
             </tbody>
           </table>
         </div>

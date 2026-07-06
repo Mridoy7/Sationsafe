@@ -1,10 +1,10 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useState } from "react";
 import { Download, Filter, RotateCcw, Search } from "lucide-react";
 import { Badge } from "@/components/badge";
 import { FormField } from "@/components/form-field";
-import { incidents, stores } from "@/lib/mock-data";
+import { useLocalIncidents } from "@/lib/local-incidents";
 import { useSiteLocations } from "@/lib/site-store";
 import type { IncidentType } from "@/lib/types";
 import { currency, formatDate } from "@/lib/utils";
@@ -33,7 +33,6 @@ type ReportRow = {
   status: string;
   policeReported: boolean;
   policeReference: string;
-  source: "Mock" | "Local";
 };
 
 type ReportFilters = {
@@ -48,7 +47,6 @@ type ReportFilters = {
   policeReported: string;
 };
 
-const storageKey = "stationsafe_incidents";
 const inputClass = "focus-ring w-full rounded-md border border-slate-300 px-3 py-2 text-sm";
 const incidentTypes = [
   "All types",
@@ -72,40 +70,6 @@ const defaultFilters: ReportFilters = {
   policeReported: "All"
 };
 
-function parseIncidents(raw: string) {
-  try {
-    return JSON.parse(raw) as LocalIncident[];
-  } catch {
-    return [];
-  }
-}
-
-function getIncidentsSnapshot() {
-  if (typeof window === "undefined") {
-    return "[]";
-  }
-
-  return localStorage.getItem(storageKey) ?? "[]";
-}
-
-function getServerIncidentsSnapshot() {
-  return "[]";
-}
-
-function subscribeIncidents(onStoreChange: () => void) {
-  if (typeof window === "undefined") {
-    return () => {};
-  }
-
-  window.addEventListener("storage", onStoreChange);
-  window.addEventListener("stationsafe-incidents-updated", onStoreChange);
-
-  return () => {
-    window.removeEventListener("storage", onStoreChange);
-    window.removeEventListener("stationsafe-incidents-updated", onStoreChange);
-  };
-}
-
 function getString(value: unknown) {
   return typeof value === "string" ? value : "";
 }
@@ -113,28 +77,6 @@ function getString(value: unknown) {
 function getNumber(value: unknown) {
   const number = Number(value);
   return Number.isFinite(number) ? number : 0;
-}
-
-function buildMockRows(): ReportRow[] {
-  return incidents.map((incident) => {
-    const store = stores.find((item) => item.id === incident.store_id);
-
-    return {
-      id: incident.id,
-      incidentType: incident.incident_type,
-      title: incident.title,
-      date: incident.incident_date,
-      time: incident.incident_time,
-      store: store?.store_name ?? "Unknown store",
-      staff: incident.staff_id,
-      rego: incident.incident_type === "Drive-off" ? "NT42HF" : "",
-      amount: incident.amount_lost,
-      status: incident.status,
-      policeReported: incident.police_required,
-      policeReference: "",
-      source: "Mock"
-    };
-  });
 }
 
 function buildLocalRows(localIncidents: LocalIncident[]): ReportRow[] {
@@ -167,21 +109,15 @@ function buildLocalRows(localIncidents: LocalIncident[]): ReportRow[] {
         incident.police_required ||
         policeStatus === "Reference received" ||
         Boolean(policeReference),
-      policeReference,
-      source: "Local"
+      policeReference
     };
   });
 }
 
 export function ReportFilterPanel() {
   const sites = useSiteLocations();
-  const incidentSnapshot = useSyncExternalStore(
-    subscribeIncidents,
-    getIncidentsSnapshot,
-    getServerIncidentsSnapshot
-  );
-  const localIncidents = useMemo(() => parseIncidents(incidentSnapshot), [incidentSnapshot]);
-  const rows = useMemo(() => [...buildMockRows(), ...buildLocalRows(localIncidents)], [localIncidents]);
+  const localIncidents = useLocalIncidents();
+  const rows = useMemo(() => buildLocalRows(localIncidents), [localIncidents]);
   const storeOptions = useMemo(() => {
     return Array.from(
       new Set([

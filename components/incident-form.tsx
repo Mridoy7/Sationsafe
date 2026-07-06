@@ -1,8 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
-  AlertTriangle,
   Car,
   CheckCircle2,
   ExternalLink,
@@ -14,7 +13,6 @@ import {
 } from "lucide-react";
 import { FormField } from "@/components/form-field";
 import type { ImageCategory, IncidentType } from "@/lib/types";
-import { vehicles } from "@/lib/mock-data";
 import { useSiteLocations } from "@/lib/site-store";
 import { cn } from "@/lib/utils";
 
@@ -75,10 +73,6 @@ export function IncidentForm({ initialRego = "" }: IncidentFormProps) {
   const [evidence, setEvidence] = useState<EvidenceDraft[]>([]);
   const [savedNotice, setSavedNotice] = useState<SavedIncidentNotice | null>(null);
 
-  const matchingVehicle = useMemo(
-    () => vehicles.find((vehicle) => vehicle.rego.toLowerCase() === rego.trim().toLowerCase()),
-    [rego]
-  );
   const isShoplifting = incidentType === "Shoplifting";
 
   function getVideoDuration(file: File) {
@@ -160,6 +154,10 @@ export function IncidentForm({ initialRego = "" }: IncidentFormProps) {
         (incidentType === "Drive-off" && rego ? `${rego} drive-off` : `${incidentType} incident`)
     );
     const savedAt = new Date().toISOString();
+    const fields = {
+      ...Object.fromEntries(formData.entries()),
+      status: mode === "draft" ? "Draft" : "Open"
+    };
     const payload = {
       id: incidentId,
       mode,
@@ -168,7 +166,7 @@ export function IncidentForm({ initialRego = "" }: IncidentFormProps) {
       add_to_watchlist: addToWatchlist,
       police_required: policeRequired,
       saved_at: savedAt,
-      fields: Object.fromEntries(formData.entries()),
+      fields,
       evidence: evidence.map((item) => ({
         file_name: item.file.name,
         file_type: item.file.type,
@@ -365,19 +363,18 @@ export function IncidentForm({ initialRego = "" }: IncidentFormProps) {
               />
             </FormField>
             <FormField label="Make">
-              <input name="vehicle_make" className={inputClass} defaultValue={matchingVehicle?.make} />
+              <input name="vehicle_make" className={inputClass} />
             </FormField>
             <FormField label="Model">
-              <input name="vehicle_model" className={inputClass} defaultValue={matchingVehicle?.model} />
+              <input name="vehicle_model" className={inputClass} />
             </FormField>
             <FormField label="Color">
-              <input name="vehicle_colour" className={inputClass} defaultValue={matchingVehicle?.colour} />
+              <input name="vehicle_colour" className={inputClass} />
             </FormField>
             <FormField label="Year">
               <input
                 name="vehicle_build_year"
                 className={inputClass}
-                defaultValue={matchingVehicle?.build_year}
                 placeholder="2020"
               />
             </FormField>
@@ -421,14 +418,6 @@ export function IncidentForm({ initialRego = "" }: IncidentFormProps) {
               </FormField>
             </div>
           </div>
-          {matchingVehicle?.watchlist_status ? (
-            <div className="mt-4 flex items-start gap-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <p>
-                This vehicle is already on the watchlist with previous drive-off history.
-              </p>
-            </div>
-          ) : null}
           <label className="mt-4 flex items-center gap-2 text-sm font-medium text-slate-700">
             <input
               type="checkbox"
@@ -529,7 +518,7 @@ export function IncidentForm({ initialRego = "" }: IncidentFormProps) {
             <FormField label="Phone number">
               <input name="customer_phone" className={inputClass} />
             </FormField>
-            <FormField label="Vehicle rego">
+            <FormField label="Car rego number">
               <input name="iou_vehicle_rego" className={inputClass} />
             </FormField>
             <FormField label="Amount owed">

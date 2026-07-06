@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { FilePlus2, RefreshCw, Search } from "lucide-react";
 import { Badge } from "@/components/badge";
-import { driveOffs, vehicles } from "@/lib/mock-data";
 import { getIncidentAmount, getIncidentRego, getString, useLocalIncidents } from "@/lib/local-incidents";
 import { regoCheckLinks, type RegoCheckState } from "@/lib/rego-check-links";
 import { currency, formatDate } from "@/lib/utils";
@@ -27,23 +26,8 @@ export function VehicleList() {
   const localIncidents = useLocalIncidents();
 
   const rows = useMemo(() => {
-    const baseRows = vehicles.map((vehicle) => {
-      const driveOff = driveOffs.find((item) => item.vehicle_id === vehicle.id);
-
-      return {
-        id: vehicle.id,
-        rego: vehicle.rego,
-        vehicle: `${vehicle.make} ${vehicle.model}`,
-        color: vehicle.colour,
-        year: vehicle.build_year,
-        status: vehicle.watchlist_status ? "Watchlist" : "Known",
-        lastIssue: driveOff ? formatDate(driveOff.created_at.slice(0, 10)) : "No drive-off",
-        amount: driveOff ? currency(driveOff.amount_unpaid) : "$0.00"
-      };
-    });
-
-    const knownRegos = new Set(baseRows.map((row) => row.rego.toUpperCase()));
-    const localRows = localIncidents
+    const knownRegos = new Set<string>();
+    return localIncidents
       .map((incident) => {
         const rego = getIncidentRego(incident);
 
@@ -71,8 +55,6 @@ export function VehicleList() {
         };
       })
       .filter((row): row is VehicleRow => Boolean(row));
-
-    return [...baseRows, ...localRows];
   }, [localIncidents]);
 
   return (
@@ -117,37 +99,45 @@ export function VehicleList() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {rows.map((row) => (
-              <tr key={row.id}>
-                <td className="px-4 py-3 font-semibold text-slate-950">{row.rego}</td>
-                <td className="px-4 py-3 text-slate-600">{row.vehicle}</td>
-                <td className="px-4 py-3 text-slate-600">{row.color}</td>
-                <td className="px-4 py-3 text-slate-600">{row.year}</td>
-                <td className="px-4 py-3 text-slate-600">{row.lastIssue}</td>
-                <td className="px-4 py-3 text-slate-950">{row.amount}</td>
-                <td className="px-4 py-3">
-                  <Badge tone={row.status === "Watchlist" ? "danger" : "success"}>{row.status}</Badge>
-                </td>
-                <td className="px-4 py-3">
-                  <div className="flex flex-wrap gap-2">
-                    <Link
-                      href={`/rego-check?state=${selectedState}&rego=${encodeURIComponent(row.rego)}`}
-                      className="focus-ring inline-flex items-center gap-1.5 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                    >
-                      <Search className="h-3.5 w-3.5" aria-hidden="true" />
-                      Check rego
-                    </Link>
-                    <Link
-                      href={`/incidents/new?rego=${encodeURIComponent(row.rego)}`}
-                      className="focus-ring inline-flex items-center gap-1.5 rounded-md border border-blue-200 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50"
-                    >
-                      <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      Add incident
-                    </Link>
-                  </div>
+            {rows.length ? (
+              rows.map((row) => (
+                <tr key={row.id}>
+                  <td className="px-4 py-3 font-semibold text-slate-950">{row.rego}</td>
+                  <td className="px-4 py-3 text-slate-600">{row.vehicle}</td>
+                  <td className="px-4 py-3 text-slate-600">{row.color}</td>
+                  <td className="px-4 py-3 text-slate-600">{row.year}</td>
+                  <td className="px-4 py-3 text-slate-600">{row.lastIssue}</td>
+                  <td className="px-4 py-3 text-slate-950">{row.amount}</td>
+                  <td className="px-4 py-3">
+                    <Badge tone={row.status === "Watchlist" ? "danger" : "success"}>{row.status}</Badge>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex flex-wrap gap-2">
+                      <Link
+                        href={`/rego-check?state=${selectedState}&rego=${encodeURIComponent(row.rego)}`}
+                        className="focus-ring inline-flex items-center gap-1.5 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                        Check rego
+                      </Link>
+                      <Link
+                        href={`/incidents/new?rego=${encodeURIComponent(row.rego)}`}
+                        className="focus-ring inline-flex items-center gap-1.5 rounded-md border border-blue-200 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                      >
+                        <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Add incident
+                      </Link>
+                    </div>
+                  </td>
+                </tr>
+              ))
+            ) : (
+              <tr>
+                <td colSpan={8} className="px-4 py-8 text-center text-sm text-slate-600">
+                  No vehicle regos added yet.
                 </td>
               </tr>
-            ))}
+            )}
           </tbody>
         </table>
       </div>

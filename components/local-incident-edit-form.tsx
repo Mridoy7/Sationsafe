@@ -39,6 +39,18 @@ const driveOffFields = [
   ["police_reference_number", "Police reference number", "text"]
 ] as const;
 
+const iouFields = [
+  ["customer_name", "Customer name", "text"],
+  ["customer_phone", "Phone number", "text"],
+  ["iou_vehicle_rego", "Car rego number", "text"],
+  ["iou_amount", "Amount owed", "number"],
+  ["due_date", "Due date", "date"],
+  ["paid_status", "Paid status", "text"],
+  ["iou_reason", "Reason", "text"],
+  ["iou_notes", "Notes", "text"],
+  ["police_reference_number", "Police reference number", "text"]
+] as const;
+
 const otherFields = [
   ["title", "Title", "text"],
   ["amount_lost", "Amount lost", "number"],
@@ -71,13 +83,25 @@ export function LocalIncidentEditForm({ incidentId }: LocalIncidentEditFormProps
 
 function LoadedLocalIncidentEditForm({ incident }: { incident: LocalIncident }) {
   const [fields, setFields] = useState<Record<string, string>>(() => normalizeFields(incident.fields));
-  const [mode, setMode] = useState<"draft" | "created">(() => incident.mode);
+  const [mode, setMode] = useState<"draft" | "created">(() =>
+    incident.mode === "draft" ? "created" : incident.mode
+  );
   const [policeRequired, setPoliceRequired] = useState(() => Boolean(incident.police_required));
   const [addToWatchlist, setAddToWatchlist] = useState(() => Boolean(incident.add_to_watchlist));
   const [saved, setSaved] = useState(false);
 
   const editableFields = useMemo(
-    () => (incident.incident_type === "Drive-off" ? driveOffFields : otherFields),
+    () => {
+      if (incident.incident_type === "Drive-off") {
+        return driveOffFields;
+      }
+
+      if (incident.incident_type === "IOU") {
+        return iouFields;
+      }
+
+      return otherFields;
+    },
     [incident.incident_type]
   );
 
@@ -99,6 +123,7 @@ function LoadedLocalIncidentEditForm({ incident }: { incident: LocalIncident }) 
       fields: {
         ...incident.fields,
         ...fields,
+        status: mode === "draft" ? "Draft" : getCreatedStatus(incident.incident_type, fields),
         police_required: policeRequired ? "true" : "false",
         add_to_watchlist: addToWatchlist ? "true" : "false"
       }
@@ -226,4 +251,12 @@ function LoadedLocalIncidentEditForm({ incident }: { incident: LocalIncident }) 
       </div>
     </form>
   );
+}
+
+function getCreatedStatus(incidentType: LocalIncident["incident_type"], fields: Record<string, string>) {
+  if (incidentType === "IOU" && fields.paid_status === "Paid") {
+    return "Paid";
+  }
+
+  return "Open";
 }
