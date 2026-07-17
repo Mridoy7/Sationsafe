@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -19,15 +20,20 @@ import { signOutLocal, useCurrentSession } from "@/lib/local-auth";
 import { cn } from "@/lib/utils";
 
 const navItems = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/rego-check", label: "Check Rego", icon: Search },
-  { href: "/incidents/new", label: "Add Incident", icon: PlusCircle },
-  { href: "/incidents", label: "Incidents", icon: ShieldAlert },
-  { href: "/vehicles", label: "Vehicle List", icon: Car },
-  { href: "/vehicles/watchlist", label: "Watchlist", icon: ListChecks },
-  { href: "/reports", label: "Reports", icon: BarChart3 },
-  { href: "/admin", label: "Admin Panel", icon: Settings },
-  { href: "/settings", label: "Settings", icon: Settings }
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: ["business_admin", "staff", "manager"] },
+  { href: "/rego-check", label: "Check Rego", icon: Search, roles: ["business_admin", "staff", "manager"] },
+  { href: "/incidents/new", label: "Add Incident", icon: PlusCircle, roles: ["business_admin", "staff", "manager"] },
+  { href: "/incidents", label: "Incidents", icon: ShieldAlert, roles: ["business_admin", "staff", "manager"] },
+  { href: "/vehicles", label: "Vehicle List", icon: Car, roles: ["business_admin", "staff", "manager"] },
+  { href: "/vehicles/watchlist", label: "Watchlist", icon: ListChecks, roles: ["business_admin", "staff", "manager"] },
+  { href: "/reports", label: "Reports", icon: BarChart3, roles: ["business_admin", "staff", "manager"] },
+  {
+    href: "/admin",
+    label: "Admin Panel",
+    icon: Settings,
+    roles: ["product_admin", "business_admin", "admin"]
+  },
+  { href: "/settings", label: "Settings", icon: Settings, roles: ["product_admin", "admin"] }
 ];
 
 type AppShellProps = {
@@ -40,6 +46,17 @@ type AppShellProps = {
 export function AppShell({ children, title, subtitle, action }: AppShellProps) {
   const router = useRouter();
   const session = useCurrentSession();
+  const homeHref =
+    session?.role === "product_admin" || session?.role === "admin"
+      ? "/admin"
+      : "/dashboard";
+  const visibleNavItems = navItems.filter((item) => !session || item.roles.includes(session.role));
+
+  useEffect(() => {
+    if (session?.must_change_password) {
+      router.push("/account/password");
+    }
+  }, [router, session?.must_change_password]);
 
   function handleLogout() {
     signOutLocal();
@@ -51,7 +68,7 @@ export function AppShell({ children, title, subtitle, action }: AppShellProps) {
     <div className="min-h-screen bg-slate-100 lg:flex">
       <aside className="bg-navy-900 text-white lg:fixed lg:inset-y-0 lg:left-0 lg:w-72">
         <div className="flex h-full flex-col px-5 py-6">
-          <Link href="/dashboard" className="mb-8 flex items-center gap-3">
+          <Link href={homeHref} className="mb-8 flex items-center gap-3">
             <span className="flex h-11 w-11 items-center justify-center rounded-md bg-blue-600">
               <FileText className="h-6 w-6" aria-hidden="true" />
             </span>
@@ -64,7 +81,7 @@ export function AppShell({ children, title, subtitle, action }: AppShellProps) {
           </Link>
 
           <nav className="grid gap-1">
-            {navItems.map((item) => (
+            {visibleNavItems.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
@@ -93,7 +110,11 @@ export function AppShell({ children, title, subtitle, action }: AppShellProps) {
                     {session ? session.email : "No account selected"}
                   </p>
                   <p className="mt-2 capitalize">
-                    {session ? `${session.role} access - ${session.site}` : "Use Login to start."}
+                    {session
+                      ? `${session.role.replace("_", " ")} access - ${
+                          session.business_name || session.site
+                        }`
+                      : "Use Login to start."}
                   </p>
                 </div>
               </div>

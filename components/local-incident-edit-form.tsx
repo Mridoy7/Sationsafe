@@ -34,6 +34,7 @@ const driveOffFields = [
   ["pump_number", "Pump number", "text"],
   ["quantity", "Quantity", "number"],
   ["amount_lost", "Amount", "number"],
+  ["paid_status", "Paid status", "text"],
   ["description", "Description", "text"],
   ["cctv_timestamp", "CCTV timestamp", "text"],
   ["police_reference_number", "Police reference number", "text"]
@@ -255,6 +256,10 @@ function LoadedLocalIncidentEditForm({ incident }: { incident: LocalIncident }) 
 
 function getCreatedStatus(incidentType: LocalIncident["incident_type"], fields: Record<string, string>) {
   if (incidentType === "IOU" && fields.paid_status === "Paid") {
+    return "Paid";
+  }
+
+  if (incidentType === "Drive-off" && fields.paid_status === "Paid") {
     return "Paid";
   }
 

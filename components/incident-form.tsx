@@ -72,8 +72,11 @@ export function IncidentForm({ initialRego = "" }: IncidentFormProps) {
   const [policeRequired, setPoliceRequired] = useState(true);
   const [evidence, setEvidence] = useState<EvidenceDraft[]>([]);
   const [savedNotice, setSavedNotice] = useState<SavedIncidentNotice | null>(null);
+  const [formError, setFormError] = useState("");
 
   const isShoplifting = incidentType === "Shoplifting";
+  const today = getDateInputValue(new Date());
+  const sevenDaysAgo = getDateInputValue(getDaysAgo(7));
 
   function getVideoDuration(file: File) {
     return new Promise<number>((resolve, reject) => {
@@ -148,6 +151,14 @@ export function IncidentForm({ initialRego = "" }: IncidentFormProps) {
 
   function persistIncident(form: HTMLFormElement, mode: SaveMode) {
     const formData = new FormData(form);
+    const incidentDate = String(formData.get("incident_date") || "");
+
+    if (incidentType === "Drive-off" && isOlderThanDays(incidentDate, 7)) {
+      setFormError("Drive-off reports can only be created for the last 7 days.");
+      return;
+    }
+
+    setFormError("");
     const incidentId = savedNotice?.id ?? `local-${Date.now()}`;
     const title = String(
       formData.get("title") ||
@@ -229,6 +240,12 @@ export function IncidentForm({ initialRego = "" }: IncidentFormProps) {
         </section>
       ) : null}
 
+      {formError ? (
+        <section className="rounded-md border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-700">
+          {formError}
+        </section>
+      ) : null}
+
       <section className="rounded-md border border-slate-200 bg-white p-5 shadow-soft">
         <h2 className="text-base font-semibold text-slate-950">Incident details</h2>
         <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -249,7 +266,14 @@ export function IncidentForm({ initialRego = "" }: IncidentFormProps) {
             </select>
           </FormField>
           <FormField label="Date">
-            <input name="incident_date" type="date" defaultValue="2026-07-04" className={inputClass} />
+            <input
+              name="incident_date"
+              type="date"
+              defaultValue={today}
+              min={incidentType === "Drive-off" ? sevenDaysAgo : undefined}
+              max={today}
+              className={inputClass}
+            />
           </FormField>
           <FormField label="Time">
             <input name="incident_time" type="time" defaultValue="12:00" className={inputClass} />
@@ -467,6 +491,7 @@ export function IncidentForm({ initialRego = "" }: IncidentFormProps) {
           </div>
           <input type="hidden" name="police_required" value="true" />
           <input type="hidden" name="status" value="Open" />
+          <input type="hidden" name="paid_status" value="Unpaid" />
           <input type="hidden" name="title" value={rego ? `${rego} drive-off` : "Drive-off incident"} />
           <input type="hidden" name="insurance_required" value="false" />
         </section>
@@ -707,4 +732,22 @@ export function IncidentForm({ initialRego = "" }: IncidentFormProps) {
       </div>
     </form>
   );
+}
+
+function getDateInputValue(date: Date) {
+  return date.toISOString().slice(0, 10);
+}
+
+function getDaysAgo(days: number) {
+  const date = new Date();
+  date.setDate(date.getDate() - days);
+  return date;
+}
+
+function isOlderThanDays(value: string, days: number) {
+  if (!value) return false;
+  const selected = new Date(`${value}T00:00:00`);
+  const oldestAllowed = getDaysAgo(days);
+  oldestAllowed.setHours(0, 0, 0, 0);
+  return selected < oldestAllowed;
 }

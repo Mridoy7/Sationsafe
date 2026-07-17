@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useMemo } from "react";
-import { Edit3, FileImage, ListChecks } from "lucide-react";
+import { CheckCircle2, Edit3, FileImage, ListChecks } from "lucide-react";
 import { Badge } from "@/components/badge";
-import { getString, useLocalIncidents } from "@/lib/local-incidents";
+import { useCurrentSession } from "@/lib/local-auth";
+import { getString, upsertLocalIncident, useLocalIncidents, type LocalIncident } from "@/lib/local-incidents";
 
 type LocalIncidentDetailProps = {
   incidentId: string;
@@ -29,6 +30,7 @@ const fieldLabels: Record<string, string> = {
   iou_amount: "Amount owed",
   due_date: "Due date",
   paid_status: "Paid status",
+  paid_at: "Paid at",
   iou_reason: "IOU reason",
   vehicle_make: "Make",
   vehicle_model: "Model",
@@ -113,6 +115,7 @@ export function LocalIncidentDetail({ incidentId }: LocalIncidentDetailProps) {
       </section>
 
       <aside className="rounded-md border border-slate-200 bg-white p-5 shadow-soft">
+        <PaymentActions incident={incident} />
         <div className="flex items-center gap-2">
           <FileImage className="h-5 w-5 text-blue-600" aria-hidden="true" />
           <h2 className="text-base font-semibold text-slate-950">Evidence</h2>
@@ -139,5 +142,82 @@ export function LocalIncidentDetail({ incidentId }: LocalIncidentDetailProps) {
         </Link>
       </aside>
     </div>
+  );
+}
+
+function PaymentActions({ incident }: { incident: LocalIncident }) {
+  const session = useCurrentSession();
+  const isPayable = incident.incident_type === "IOU" || incident.incident_type === "Drive-off";
+  const paidStatus = getString(incident.fields.paid_status);
+  const isPaid = paidStatus === "Paid" || getString(incident.fields.status) === "Paid";
+  const canUpdatePayment = session?.role === "business_admin";
+
+  if (!isPayable) return null;
+
+  function markPaid() {
+    const paidAt = new Date().toISOString();
+    upsertLocalIncident({
+      ...incident,
+      saved_at: paidAt,
+      add_to_watchlist: incident.incident_type === "Drive-off" ? false : incident.add_to_watchlist,
+      fields: {
+        ...incident.fields,
+        paid_status: "Paid",
+        paid_at: paidAt,
+        status: "Paid"
+      }
+    });
+  }
+
+  function markUnpaid() {
+    const savedAt = new Date().toISOString();
+    upsertLocalIncident({
+      ...incident,
+      saved_at: savedAt,
+      add_to_watchlist: incident.incident_type === "Drive-off" ? true : incident.add_to_watchlist,
+      fields: {
+        ...incident.fields,
+        paid_status: "Unpaid",
+        paid_at: "",
+        status: "Open"
+      }
+    });
+  }
+
+  return (
+    <section className="mb-5 rounded-md border border-green-200 bg-green-50 p-4">
+      <div className="flex items-center gap-2">
+        <CheckCircle2 className="h-5 w-5 text-green-700" aria-hidden="true" />
+        <h2 className="text-base font-semibold text-green-950">Payment</h2>
+      </div>
+      <p className="mt-2 text-sm text-green-800">
+        {isPaid
+          ? "This report is marked as paid."
+          : canUpdatePayment
+            ? "If the customer comes back and pays, mark this report as paid."
+            : "Only the business admin can mark Drive-off and IOU reports as paid."}
+      </p>
+      {canUpdatePayment ? (
+        <div className="mt-4 grid gap-2">
+          <button
+            type="button"
+            onClick={markPaid}
+            disabled={isPaid}
+            className="focus-ring rounded-md bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Mark {incident.incident_type} paid
+          </button>
+          {isPaid ? (
+            <button
+              type="button"
+              onClick={markUnpaid}
+              className="focus-ring rounded-md border border-green-300 bg-white px-4 py-2 text-sm font-semibold text-green-800 hover:bg-green-100"
+            >
+              Change back to unpaid
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
   );
 }

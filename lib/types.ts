@@ -1,4 +1,4 @@
-export type UserRole = "staff" | "manager" | "admin";
+export type UserRole = "staff" | "manager" | "business_admin" | "product_admin" | "admin";
 
 export type IncidentType =
   | "Shoplifting"

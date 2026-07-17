@@ -18,14 +18,14 @@ export function LoginForm() {
     setLoading(true);
 
     try {
-      const { error: signInError } = signInLocal(email, password);
+      const { error: signInError, mustChangePassword } = signInLocal(email, password);
 
       if (signInError) {
         setError(signInError);
         return;
       }
 
-      router.push("/dashboard");
+      router.push(mustChangePassword ? "/account/password" : "/dashboard");
       router.refresh();
     } catch (err) {
       setError(
@@ -46,7 +46,7 @@ export function LoginForm() {
         </span>
         <div>
           <h1 className="text-2xl font-semibold text-slate-950">StationSafe</h1>
-          <p className="text-sm text-slate-600">Staff and admin login</p>
+          <p className="text-sm text-slate-600">Product admin, business admin, and staff login</p>
         </div>
       </div>
 
@@ -74,7 +74,7 @@ export function LoginForm() {
       />
 
       <div className="rounded-md border border-blue-100 bg-blue-50 px-3 py-2 text-xs leading-5 text-blue-800">
-        <p className="font-semibold">Demo admin: admin@stationsafe.local / admin123</p>
+        <p className="font-semibold">Product admin: admin@stationsafe.local / admin123</p>
         <p>Demo staff: staff@stationsafe.local / staff123</p>
       </div>
       </label>

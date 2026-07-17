@@ -4,7 +4,14 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { AlertTriangle, ExternalLink, PlusCircle, RefreshCw, ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/badge";
-import { getIncidentRego, useLocalIncidents } from "@/lib/local-incidents";
+import {
+  getIncidentAmount,
+  getIncidentRego,
+  getIncidentTitle,
+  getString,
+  useLocalIncidents,
+  type LocalIncident
+} from "@/lib/local-incidents";
 import { findRegoCheckLink, regoCheckLinks, type RegoCheckState } from "@/lib/rego-check-links";
 
 type InternalRegoCheckProps = {
@@ -42,7 +49,8 @@ export function InternalRegoCheck({ initialRego = "", initialState = "NT" }: Int
     return {
       relatedCount: relatedLocalIncidents.length,
       hasWatchlist,
-      hasPoliceReport
+      hasPoliceReport,
+      relatedLocalIncidents
     };
   }, [localIncidents, normalizedRego]);
 
@@ -127,12 +135,15 @@ export function InternalRegoCheck({ initialRego = "", initialState = "NT" }: Int
             </div>
 
             {checkResult?.hasWatchlist || checkResult?.hasPoliceReport || checkResult?.relatedCount ? (
-              <div className="mt-3 flex items-start gap-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <p>
-                  Alert staff before authorising: this rego has appeared in StationSafe history
-                  {checkResult.hasPoliceReport ? " and has been reported before" : ""}.
-                </p>
+              <div className="mt-3 grid gap-3">
+                <div className="flex items-start gap-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <p>
+                    Alert staff before authorising: this rego has appeared in StationSafe history
+                    {checkResult.hasPoliceReport ? " and has been reported before" : ""}.
+                  </p>
+                </div>
+                <RegoHistoryList incidents={checkResult.relatedLocalIncidents} />
               </div>
             ) : (
               <p className="mt-3 text-sm text-slate-600">
@@ -142,6 +153,47 @@ export function InternalRegoCheck({ initialRego = "", initialState = "NT" }: Int
           </div>
         ) : null}
       </section>
+    </div>
+  );
+}
+
+function RegoHistoryList({ incidents }: { incidents: LocalIncident[] }) {
+  return (
+    <div className="grid gap-2">
+      <h3 className="text-sm font-semibold text-slate-950">Report history</h3>
+      {incidents.map((incident) => {
+        const date = getString(incident.fields.incident_date) || incident.saved_at.slice(0, 10);
+        const time = getString(incident.fields.incident_time);
+        const site = getString(incident.fields.store_location) || "Site not recorded";
+        const status = getString(incident.fields.status) || (incident.mode === "draft" ? "Draft" : "Created");
+        const amount = getIncidentAmount(incident);
+
+        return (
+          <Link
+            key={incident.id}
+            href={`/incidents/${incident.id}`}
+            className="focus-ring rounded-md border border-red-200 bg-white p-3 text-left text-sm hover:border-red-300 hover:bg-red-50"
+          >
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <p className="font-semibold text-slate-950">{getIncidentTitle(incident)}</p>
+                <p className="mt-1 text-xs text-slate-600">
+                  {date}
+                  {time ? ` at ${time}` : ""} · {site}
+                </p>
+              </div>
+              <span className="text-xs font-semibold text-blue-700">View report history</span>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Badge tone={incident.police_required ? "info" : "neutral"}>
+                {incident.police_required ? "Reported before" : status}
+              </Badge>
+              {incident.add_to_watchlist ? <Badge tone="danger">Watchlist</Badge> : null}
+              {amount ? <Badge tone="warning">${amount.toFixed(2)}</Badge> : null}
+            </div>
+          </Link>
+        );
+      })}
     </div>
   );
 }
