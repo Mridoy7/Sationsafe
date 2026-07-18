@@ -124,6 +124,16 @@ export function LocalIncidentDetail({ incidentId }: LocalIncidentDetailProps) {
           <div className="mt-4 grid gap-3">
             {incident.evidence.map((item) => (
               <div key={`${item.file_name}-${item.caption}`} className="rounded-md border border-slate-200 p-3">
+                {item.preview_url && item.media_kind === "image" ? (
+                  <div className="mb-3 aspect-video overflow-hidden rounded-md bg-slate-100">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={item.preview_url}
+                      alt={item.caption || item.file_name}
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                ) : null}
                 <p className="text-sm font-medium text-slate-950">{item.file_name}</p>
                 <p className="mt-1 text-xs text-slate-500">{item.image_category}</p>
                 {item.caption ? <p className="mt-2 text-sm text-slate-600">{item.caption}</p> : null}

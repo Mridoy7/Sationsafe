@@ -31,6 +31,8 @@ type ReportRow = {
   rego: string;
   amount: number;
   status: string;
+  policeRequired: boolean;
+  policeStatus: string;
   policeReported: boolean;
   policeReference: string;
 };
@@ -44,7 +46,7 @@ type ReportFilters = {
   staff: string;
   rego: string;
   status: string;
-  policeReported: string;
+  policeStatus: string;
 };
 
 const inputClass = "focus-ring w-full rounded-md border border-slate-300 px-3 py-2 text-sm";
@@ -67,7 +69,7 @@ const defaultFilters: ReportFilters = {
   staff: "",
   rego: "",
   status: "Any status",
-  policeReported: "All"
+  policeStatus: "All"
 };
 
 function getString(value: unknown) {
@@ -77,6 +79,25 @@ function getString(value: unknown) {
 function getNumber(value: unknown) {
   const number = Number(value);
   return Number.isFinite(number) ? number : 0;
+}
+
+function normalizeFilterValue(value: string) {
+  return value.trim().toLowerCase();
+}
+
+function getReportStatus(incident: LocalIncident) {
+  const storedStatus = getString(incident.fields.status);
+  const paidStatus = getString(incident.fields.paid_status);
+
+  if (paidStatus === "Paid") {
+    return "Paid";
+  }
+
+  if (storedStatus) {
+    return storedStatus;
+  }
+
+  return incident.mode === "draft" ? "Draft" : "Open";
 }
 
 function buildLocalRows(localIncidents: LocalIncident[]): ReportRow[] {
@@ -104,9 +125,10 @@ function buildLocalRows(localIncidents: LocalIncident[]): ReportRow[] {
         getNumber(incident.fields.amount_lost) ||
         getNumber(incident.fields.amount_unpaid) ||
         getNumber(incident.fields.iou_amount),
-      status: getString(incident.fields.status) || (incident.mode === "draft" ? "Draft" : "Created"),
+      status: getReportStatus(incident),
+      policeRequired: incident.police_required,
+      policeStatus: policeStatus || (incident.police_required ? "Required" : "Not required"),
       policeReported:
-        incident.police_required ||
         policeStatus === "Reference received" ||
         Boolean(policeReference),
       policeReference
@@ -128,25 +150,28 @@ export function ReportFilterPanel() {
   }, [rows, sites]);
 
   const [filters, setFilters] = useState<ReportFilters>(defaultFilters);
-  const [appliedFilters, setAppliedFilters] = useState<ReportFilters>(defaultFilters);
+  const statusOptions = useMemo(() => {
+    const defaultStatuses = ["Open", "Pending", "Reported to Police", "Resolved", "Paid", "Draft"];
+    return Array.from(new Set([...defaultStatuses, ...rows.map((row) => row.status).filter(Boolean)]));
+  }, [rows]);
 
   function updateFilter(key: keyof ReportFilters, value: string) {
     setFilters((current) => ({ ...current, [key]: value }));
   }
 
   function applyFilters() {
-    setAppliedFilters(filters);
+    window.dispatchEvent(new Event("stationsafe-incidents-updated"));
   }
 
   function resetFilters() {
     setFilters(defaultFilters);
-    setAppliedFilters(defaultFilters);
   }
 
   const filteredRows = useMemo(() => {
-    const normalizedSearch = appliedFilters.search.trim().toLowerCase();
-    const normalizedStaff = appliedFilters.staff.trim().toLowerCase();
-    const normalizedRego = appliedFilters.rego.trim().toLowerCase();
+    const normalizedSearch = filters.search.trim().toLowerCase();
+    const normalizedStaff = filters.staff.trim().toLowerCase();
+    const normalizedRego = filters.rego.trim().toLowerCase();
+    const normalizedStatus = normalizeFilterValue(filters.status);
 
     return rows.filter((row) => {
       const haystack = [
@@ -162,18 +187,23 @@ export function ReportFilterPanel() {
         .join(" ")
         .toLowerCase();
       const matchesSearch = normalizedSearch ? haystack.includes(normalizedSearch) : true;
-      const matchesStartDate = appliedFilters.startDate ? row.date >= appliedFilters.startDate : true;
-      const matchesEndDate = appliedFilters.endDate ? row.date <= appliedFilters.endDate : true;
+      const matchesStartDate = filters.startDate ? row.date >= filters.startDate : true;
+      const matchesEndDate = filters.endDate ? row.date <= filters.endDate : true;
       const matchesType =
-        appliedFilters.incidentType === "All types" || row.incidentType === appliedFilters.incidentType;
-      const matchesStore = appliedFilters.store === "All stores" || row.store === appliedFilters.store;
+        filters.incidentType === "All types" || row.incidentType === filters.incidentType;
+      const matchesStore = filters.store === "All stores" || row.store === filters.store;
       const matchesStaff = normalizedStaff ? row.staff.toLowerCase().includes(normalizedStaff) : true;
       const matchesRego = normalizedRego ? row.rego.toLowerCase().includes(normalizedRego) : true;
-      const matchesStatus = appliedFilters.status === "Any status" || row.status === appliedFilters.status;
+      const matchesStatus =
+        filters.status === "Any status" || normalizeFilterValue(row.status) === normalizedStatus;
       const matchesPolice =
-        appliedFilters.policeReported === "All" ||
-        (appliedFilters.policeReported === "Reported" && row.policeReported) ||
-        (appliedFilters.policeReported === "Unreported" && !row.policeReported);
+        filters.policeStatus === "All" ||
+        (filters.policeStatus === "Required" && row.policeRequired && !row.policeReported) ||
+        (filters.policeStatus === "Reported" && row.policeReported) ||
+        (filters.policeStatus === "Waiting email" &&
+          row.policeStatus === "Submitted - waiting for email") ||
+        (filters.policeStatus === "Not submitted" && row.policeStatus === "Not submitted") ||
+        (filters.policeStatus === "Not required" && !row.policeRequired);
 
       return (
         matchesSearch &&
@@ -187,7 +217,7 @@ export function ReportFilterPanel() {
         matchesPolice
       );
     });
-  }, [appliedFilters, rows]);
+  }, [filters, rows]);
 
   const totalLoss = filteredRows.reduce((sum, row) => sum + row.amount, 0);
 
@@ -270,24 +300,23 @@ export function ReportFilterPanel() {
             className={inputClass}
           >
             <option>Any status</option>
-            <option>Open</option>
-            <option>Pending</option>
-            <option>Reported to Police</option>
-            <option>Resolved</option>
-            <option>Paid</option>
-            <option>Draft</option>
-            <option>Created</option>
+            {statusOptions.map((status) => (
+              <option key={status}>{status}</option>
+            ))}
           </select>
         </FormField>
-        <FormField label="Police reported">
+        <FormField label="Police report">
           <select
-            value={filters.policeReported}
-            onChange={(event) => updateFilter("policeReported", event.target.value)}
+            value={filters.policeStatus}
+            onChange={(event) => updateFilter("policeStatus", event.target.value)}
             className={inputClass}
           >
             <option>All</option>
+            <option>Required</option>
             <option>Reported</option>
-            <option>Unreported</option>
+            <option>Waiting email</option>
+            <option>Not submitted</option>
+            <option>Not required</option>
           </select>
         </FormField>
       </div>
@@ -367,7 +396,11 @@ export function ReportFilterPanel() {
                     <Badge tone={row.status === "Open" || row.status === "Created" ? "success" : "warning"}>
                       {row.status}
                     </Badge>
-                    {row.policeReported ? <Badge tone="info">Police</Badge> : null}
+                    {row.policeReported ? (
+                      <Badge tone="info">Police reported</Badge>
+                    ) : row.policeRequired ? (
+                      <Badge tone="warning">{row.policeStatus}</Badge>
+                    ) : null}
                   </div>
                 </td>
               </tr>

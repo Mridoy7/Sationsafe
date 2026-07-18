@@ -20,6 +20,7 @@ type EvidenceDraft = {
   id: string;
   file: File;
   previewUrl: string;
+  previewDataUrl?: string;
   category: ImageCategory;
   caption: string;
   mediaKind: "image" | "video";
@@ -121,10 +122,14 @@ export function IncidentForm({ initialRego = "" }: IncidentFormProps) {
         }
       }
 
+      const previewUrl = URL.createObjectURL(file);
+      const previewDataUrl = isImage ? await readFileAsDataUrl(file) : undefined;
+
       nextFiles.push({
         id: `${file.name}-${file.lastModified}-${crypto.randomUUID()}`,
         file,
-        previewUrl: URL.createObjectURL(file),
+        previewUrl,
+        previewDataUrl,
         category: (isVideo ? "Video" : "Other") as ImageCategory,
         caption: "",
         mediaKind: isVideo ? "video" : "image",
@@ -165,9 +170,16 @@ export function IncidentForm({ initialRego = "" }: IncidentFormProps) {
         (incidentType === "Drive-off" && rego ? `${rego} drive-off` : `${incidentType} incident`)
     );
     const savedAt = new Date().toISOString();
+    const selectedStatus = String(formData.get("status") || "");
+    const selectedPaidStatus = String(formData.get("paid_status") || "");
     const fields = {
       ...Object.fromEntries(formData.entries()),
-      status: mode === "draft" ? "Draft" : "Open"
+      status:
+        mode === "draft"
+          ? "Draft"
+          : selectedPaidStatus === "Paid"
+            ? "Paid"
+            : selectedStatus || "Open"
     };
     const payload = {
       id: incidentId,
@@ -185,6 +197,7 @@ export function IncidentForm({ initialRego = "" }: IncidentFormProps) {
         image_category: item.category,
         caption: item.caption,
         media_kind: item.mediaKind,
+        preview_url: item.previewDataUrl,
         duration_seconds: item.durationSeconds
       }))
     };
@@ -328,22 +341,19 @@ export function IncidentForm({ initialRego = "" }: IncidentFormProps) {
                   />
                 </FormField>
               </div>
-              {isShoplifting ? (
-                <input type="hidden" name="status" value="Open" />
-              ) : (
-                <>
-                  <FormField label="CCTV timestamp">
-                    <input name="cctv_timestamp" className={inputClass} placeholder="Camera and time range" />
-                  </FormField>
-                  <FormField label="Status">
-                    <select name="status" className={inputClass}>
-                      <option>Open</option>
-                      <option>Pending</option>
-                      <option>Resolved</option>
-                    </select>
-                  </FormField>
-                </>
-              )}
+              {!isShoplifting ? (
+                <FormField label="CCTV timestamp">
+                  <input name="cctv_timestamp" className={inputClass} placeholder="Camera and time range" />
+                </FormField>
+              ) : null}
+              <FormField label="Status">
+                <select name="status" className={inputClass}>
+                  <option>Open</option>
+                  <option>Pending</option>
+                  <option>Reported to Police</option>
+                  <option>Resolved</option>
+                </select>
+              </FormField>
               <div className="flex items-end gap-4">
                 <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
                   <input
@@ -441,6 +451,14 @@ export function IncidentForm({ initialRego = "" }: IncidentFormProps) {
                 <input name="cctv_timestamp" className={inputClass} placeholder="Camera and time range" />
               </FormField>
             </div>
+            <FormField label="Status">
+              <select name="status" className={inputClass}>
+                <option>Open</option>
+                <option>Pending</option>
+                <option>Reported to Police</option>
+                <option>Resolved</option>
+              </select>
+            </FormField>
           </div>
           <label className="mt-4 flex items-center gap-2 text-sm font-medium text-slate-700">
             <input
@@ -490,7 +508,6 @@ export function IncidentForm({ initialRego = "" }: IncidentFormProps) {
             </div>
           </div>
           <input type="hidden" name="police_required" value="true" />
-          <input type="hidden" name="status" value="Open" />
           <input type="hidden" name="paid_status" value="Unpaid" />
           <input type="hidden" name="title" value={rego ? `${rego} drive-off` : "Drive-off incident"} />
           <input type="hidden" name="insurance_required" value="false" />
@@ -732,6 +749,15 @@ export function IncidentForm({ initialRego = "" }: IncidentFormProps) {
       </div>
     </form>
   );
+}
+
+function readFileAsDataUrl(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+    reader.onerror = () => reject(new Error("Unable to read image preview."));
+    reader.readAsDataURL(file);
+  });
 }
 
 function getDateInputValue(date: Date) {

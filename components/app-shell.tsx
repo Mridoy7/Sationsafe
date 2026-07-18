@@ -14,6 +14,7 @@ import {
   Search,
   Settings,
   ShieldAlert,
+  UserRoundSearch,
   UserCircle2
 } from "lucide-react";
 import { signOutLocal, useCurrentSession } from "@/lib/local-auth";
@@ -26,6 +27,7 @@ const navItems = [
   { href: "/incidents", label: "Incidents", icon: ShieldAlert, roles: ["business_admin", "staff", "manager"] },
   { href: "/vehicles", label: "Vehicle List", icon: Car, roles: ["business_admin", "staff", "manager"] },
   { href: "/vehicles/watchlist", label: "Watchlist", icon: ListChecks, roles: ["business_admin", "staff", "manager"] },
+  { href: "/offenders", label: "Offenders", icon: UserRoundSearch, roles: ["business_admin", "staff", "manager"] },
   { href: "/reports", label: "Reports", icon: BarChart3, roles: ["business_admin", "staff", "manager"] },
   {
     href: "/admin",

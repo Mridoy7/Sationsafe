@@ -10,6 +10,7 @@ export type LocalEvidence = {
   image_category: ImageCategory;
   caption: string;
   media_kind: "image" | "video";
+  preview_url?: string;
   duration_seconds?: number;
 };
 
